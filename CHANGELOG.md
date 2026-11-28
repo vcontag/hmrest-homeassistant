@@ -3,6 +3,15 @@
 Neue Einträge oben. Die Überschrift `## <Version>` muss zu `version` in
 `custom_components/hmrest/manifest.json` passen – der Abschnitt wird beim Release automatisch als Beschreibung übernommen.
 
+## 1.3.0
+*CCU-Sicherung benötigt HM-REST ≥ 1.8.0 (RaspberryMatic/OpenCCU), alles andere läuft weiter mit ≥ 1.6.0.*
+- **CCU-Sicherung aus Home Assistant:** Button „CCU-Sicherung erstellen“, Sensor „Letzte CCU-Sicherung“ und
+  Aktion `hmrest.create_ccu_backup` (Gerät „CCU“). Die `.sbk`-Dateien landen unter `/config/ccu_backups/<ccu>/`
+  und sind damit Teil der HA-Sicherung; ältere werden nach der eingestellten Anzahl gelöscht (Standard 7).
+- Event `hmrest_ccu_backup` nach jeder Sicherung (Erfolg oder Fehler), z. B. für Telegram-Meldungen.
+- Enthält auch die Änderung aus 1.2.1: Text-Systemvariablen mit mehr als 255 Zeichen stehen vollständig im
+  Attribut `volltext` (Zustand bleibt gekürzt, `gekuerzt: true`).
+
 ## 1.2.0
 *Benötigt HM-REST ≥ 1.6.0.*
 - Aktionen `hmrest.set_week_program` und `hmrest.get_week_program` für Wochenprogramme von Heizungsthermostaten.

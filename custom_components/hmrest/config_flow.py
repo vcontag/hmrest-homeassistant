@@ -14,11 +14,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     CONF_API_KEY,
+    CONF_BACKUP_KEEP,
     CONF_SCAN_MINUTES,
     CONF_SSL,
     CONF_SYSVAR_SECONDS,
     CONF_SYSVARS,
     CONF_VIRTUAL_REMOTES,
+    DEFAULT_BACKUP_KEEP,
     DEFAULT_PORT,
     DEFAULT_SCAN_MINUTES,
     DEFAULT_SYSVAR_SECONDS,
@@ -113,6 +115,9 @@ class HmRestOptionsFlow(OptionsFlow):
                     ): vol.All(int, vol.Range(min=5, max=3600)),
                     vol.Optional(CONF_SCAN_MINUTES, default=o.get(CONF_SCAN_MINUTES, DEFAULT_SCAN_MINUTES)): vol.All(
                         int, vol.Range(min=1, max=1440)
+                    ),
+                    vol.Optional(CONF_BACKUP_KEEP, default=o.get(CONF_BACKUP_KEEP, DEFAULT_BACKUP_KEEP)): vol.All(
+                        int, vol.Range(min=1, max=100)
                     ),
                 }
             ),

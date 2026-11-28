@@ -36,7 +36,8 @@
           "include_virtual_remotes": "Virtuelle Fernbedienungen der CCU anlegen",
           "device_scan_minutes": "Alle x Minuten nach neuen Geräten suchen",
           "include_sysvars": "Systemvariablen anlegen",
-          "sysvar_poll_seconds": "Systemvariablen alle x Sekunden abfragen"
+          "sysvar_poll_seconds": "Systemvariablen alle x Sekunden abfragen",
+          "ccu_backup_keep": "Anzahl CCU-Sicherungen, die aufbewahrt werden"
         }
       }
     }
@@ -83,6 +84,20 @@
         "entity_id": {
           "name": "Klima-Entität",
           "description": "Alternativ zum Gerät: die Klima-Entität des Thermostats."
+        }
+      }
+    },
+    "create_ccu_backup": {
+      "name": "CCU-Sicherung erstellen",
+      "description": "Lässt die CCU eine Systemsicherung (.sbk) erstellen und speichert sie unter /config/ccu_backups/. Dauert je nach CCU einige Minuten. Benötigt HM-REST ≥ 1.8.0 auf RaspberryMatic/OpenCCU.",
+      "fields": {
+        "config_entry_id": {
+          "name": "CCU",
+          "description": "Welche CCU gesichert wird. Ohne Angabe: alle eingerichteten CCUs."
+        },
+        "keep": {
+          "name": "Aufbewahren",
+          "description": "So viele Sicherungen behalten, ältere werden gelöscht. Ohne Angabe: Wert aus den Optionen (Standard 7)."
         }
       }
     }

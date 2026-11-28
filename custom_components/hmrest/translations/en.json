@@ -36,7 +36,8 @@
           "include_virtual_remotes": "Create the CCU's virtual remotes",
           "device_scan_minutes": "Scan for new devices every x minutes",
           "include_sysvars": "Create system variables",
-          "sysvar_poll_seconds": "Poll system variables every x seconds"
+          "sysvar_poll_seconds": "Poll system variables every x seconds",
+          "ccu_backup_keep": "Number of CCU backups to keep"
         }
       }
     }
@@ -83,6 +84,20 @@
         "entity_id": {
           "name": "Climate entity",
           "description": "Instead of the device: the thermostat's climate entity."
+        }
+      }
+    },
+    "create_ccu_backup": {
+      "name": "Create CCU backup",
+      "description": "Lets the CCU create a system backup (.sbk) and stores it in /config/ccu_backups/. Takes a few minutes. Requires HM-REST ≥ 1.8.0 on RaspberryMatic/OpenCCU.",
+      "fields": {
+        "config_entry_id": {
+          "name": "CCU",
+          "description": "Which CCU to back up. Empty: all configured CCUs."
+        },
+        "keep": {
+          "name": "Keep",
+          "description": "Number of backups to keep, older ones are deleted. Empty: value from the options (default 7)."
         }
       }
     }

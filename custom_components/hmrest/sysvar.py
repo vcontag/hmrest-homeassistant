@@ -204,6 +204,16 @@ class HmSysVarText(HmSysVarEntity, TextEntity):
             return None
         return str(v)[:255]
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Längere Texte stehen vollständig in 'volltext' (der Zustand ist in HA auf 255 Zeichen begrenzt)."""
+        attrs = super().extra_state_attributes
+        v = self.sv.value
+        if v is not None and len(str(v)) > 255:
+            attrs["volltext"] = str(v)
+            attrs["gekuerzt"] = True
+        return attrs
+
     async def async_set_value(self, value: str) -> None:
         if '"' in value or "\\" in value:
             raise HomeAssistantError('Die Zeichen " und \\ sind in Systemvariablen nicht erlaubt')
