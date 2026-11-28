@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 
 from .const import DOMAIN
+from .ccu_backup import resolve_folder
 from .hub import HmRestError, HmRestHub
 
 SERVICE_SET_WEEK_PROGRAM = "set_week_program"
@@ -21,6 +22,7 @@ SERVICE_GET_WEEK_PROGRAM = "get_week_program"
 SERVICE_CREATE_CCU_BACKUP = "create_ccu_backup"
 
 ATTR_KEEP = "keep"
+ATTR_FOLDER = "folder"
 ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 
 ATTR_DAYS = "days"
@@ -90,6 +92,7 @@ BACKUP_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
         vol.Optional(ATTR_KEEP): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+        vol.Optional(ATTR_FOLDER): cv.string,
     }
 )
 
@@ -197,9 +200,17 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                     f"{name}: Sicherung nicht möglich – HM-REST ≥ 1.8.0 auf RaspberryMatic/OpenCCU nötig "
                     "(nach dem Add-on-Update die Integration neu laden)"
                 )
+            folder = call.data.get(ATTR_FOLDER)
+            if folder:
+                try:
+                    resolve_folder(hass, folder)
+                except ValueError as err:
+                    raise ServiceValidationError(str(err)) from err
             try:
                 # Fehler meldet die Aktion selbst, keine zusätzliche Benachrichtigung
-                out[name] = await hub.backup.async_create(call.data.get(ATTR_KEEP), notify_on_error=False)
+                out[name] = await hub.backup.async_create(
+                    call.data.get(ATTR_KEEP), notify_on_error=False, folder=folder
+                )
             except HmRestError as err:
                 raise HomeAssistantError(f"{name}: CCU-Sicherung fehlgeschlagen: {err}") from err
         return out if call.return_response else None

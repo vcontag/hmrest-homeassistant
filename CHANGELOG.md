@@ -3,6 +3,11 @@
 Neue Einträge oben. Die Überschrift `## <Version>` muss zu `version` in
 `custom_components/hmrest/manifest.json` passen – der Abschnitt wird beim Release automatisch als Beschreibung übernommen.
 
+## 1.3.1
+- CCU-Sicherung: Zielordner frei wählbar – in den Optionen (`Ordner für CCU-Sicherungen`) oder je Aufruf
+  über `folder` in `hmrest.create_ccu_backup`, z. B. `backup/CCU`. Angabe relativ zu `/config`
+  (auch `/config/backup/CCU`), der Ordner muss innerhalb von `/config` liegen.
+
 ## 1.3.0
 *CCU-Sicherung benötigt HM-REST ≥ 1.8.0 (RaspberryMatic/OpenCCU), alles andere läuft weiter mit ≥ 1.6.0.*
 - **CCU-Sicherung aus Home Assistant:** Button „CCU-Sicherung erstellen“, Sensor „Letzte CCU-Sicherung“ und

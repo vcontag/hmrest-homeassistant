@@ -12,8 +12,10 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .ccu_backup import resolve_folder
 from .const import (
     CONF_API_KEY,
+    CONF_BACKUP_FOLDER,
     CONF_BACKUP_KEEP,
     CONF_SCAN_MINUTES,
     CONF_SSL,
@@ -101,9 +103,17 @@ class HmRestConfigFlow(ConfigFlow, domain=DOMAIN):
 
 class HmRestOptionsFlow(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        o = self.config_entry.options
+            folder = (user_input.get(CONF_BACKUP_FOLDER) or "").strip()
+            try:
+                if folder:
+                    resolve_folder(self.hass, folder)
+            except ValueError:
+                errors[CONF_BACKUP_FOLDER] = "invalid_folder"
+            else:
+                return self.async_create_entry(data={**user_input, CONF_BACKUP_FOLDER: folder})
+        o = {**self.config_entry.options, **(user_input or {})}
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -119,6 +129,8 @@ class HmRestOptionsFlow(OptionsFlow):
                     vol.Optional(CONF_BACKUP_KEEP, default=o.get(CONF_BACKUP_KEEP, DEFAULT_BACKUP_KEEP)): vol.All(
                         int, vol.Range(min=1, max=100)
                     ),
+                    vol.Optional(CONF_BACKUP_FOLDER, default=o.get(CONF_BACKUP_FOLDER, "")): str,
                 }
             ),
+            errors=errors,
         )

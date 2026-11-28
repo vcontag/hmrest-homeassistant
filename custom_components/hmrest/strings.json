@@ -37,9 +37,13 @@
           "device_scan_minutes": "Alle x Minuten nach neuen Geräten suchen",
           "include_sysvars": "Systemvariablen anlegen",
           "sysvar_poll_seconds": "Systemvariablen alle x Sekunden abfragen",
-          "ccu_backup_keep": "Anzahl CCU-Sicherungen, die aufbewahrt werden"
+          "ccu_backup_keep": "Anzahl CCU-Sicherungen, die aufbewahrt werden",
+          "ccu_backup_folder": "Ordner für CCU-Sicherungen (relativ zu /config, leer = ccu_backups/CCU-Adresse)"
         }
       }
+    },
+    "error": {
+      "invalid_folder": "Der Ordner muss ein Unterordner von /config sein, z. B. backup/CCU"
     }
   },
   "services": {
@@ -98,6 +102,10 @@
         "keep": {
           "name": "Aufbewahren",
           "description": "So viele Sicherungen behalten, ältere werden gelöscht. Ohne Angabe: Wert aus den Optionen (Standard 7)."
+        },
+        "folder": {
+          "name": "Ordner",
+          "description": "Zielordner relativ zu /config, z. B. backup/CCU. Ohne Angabe: Ordner aus den Optionen bzw. ccu_backups/CCU-Adresse."
         }
       }
     }

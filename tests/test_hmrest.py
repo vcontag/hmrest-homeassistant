@@ -472,3 +472,37 @@ async def test_long_text_sysvar(hass: HomeAssistant, fake: FakeHmRest) -> None:
     s = hass.states.get("text.homematic_sysvar_letzte_meldung")
     assert len(s.state) == 255
     assert s.attributes["volltext"] == long and s.attributes["gekuerzt"] is True
+
+
+async def test_ccu_backup_folder(hass: HomeAssistant, fake: FakeHmRest, clean_backups) -> None:
+    import os
+    import shutil
+    from homeassistant.exceptions import ServiceValidationError
+    target = hass.config.path("backup", "CCU")
+    shutil.rmtree(hass.config.path("backup"), ignore_errors=True)
+    try:
+        entry = await _setup(hass, fake)
+        res = await hass.services.async_call("hmrest", "create_ccu_backup", {"folder": "/config/backup/CCU"},
+                                             blocking=True, return_response=True)
+        info = next(iter(res.values()))
+        assert os.path.dirname(info["path"]) == target and os.path.isfile(info["path"])
+        await hass.async_block_till_done()
+        assert hass.states.get("sensor.homematic_letzte_ccu_sicherung").attributes["ordner"] == target
+        with pytest.raises(ServiceValidationError, match="außerhalb"):
+            await hass.services.async_call("hmrest", "create_ccu_backup", {"folder": "../etc"}, blocking=True)
+
+        # Option: Button nutzt den Ordner aus den Optionen
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], user_input={"ccu_backup_folder": "/tmp/x"})
+        assert result["errors"] == {"ccu_backup_folder": "invalid_folder"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], user_input={"ccu_backup_folder": "backup/CCU2"})
+        await hass.async_block_till_done()
+        entry = hass.config_entries.async_get_entry(entry.entry_id)
+        await _wait(hass, lambda: getattr(entry, "runtime_data", None) is not None and entry.runtime_data.connected,
+                    "Neuladen")
+        await hass.services.async_call("hmrest", "create_ccu_backup", {}, blocking=True)
+        assert [f for f in os.listdir(hass.config.path("backup", "CCU2")) if f.endswith(".sbk")]
+    finally:
+        shutil.rmtree(hass.config.path("backup"), ignore_errors=True)
