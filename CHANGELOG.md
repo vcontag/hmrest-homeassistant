@@ -3,6 +3,11 @@
 Neue Einträge oben. Die Überschrift `## <Version>` muss zu `version` in
 `custom_components/hmrest/manifest.json` passen – der Abschnitt wird beim Release automatisch als Beschreibung übernommen.
 
+## 1.3.2
+- Einheiten aus der CCU werden bereinigt: Manche Geräte liefern HTML-Entities wie `&#176;C` statt `°C`.
+  Diese Temperatursensoren bekommen jetzt die richtige Einheit und Geräteklasse; die Warnung
+  „is using native unit of measurement '&#176;C' which is not a valid unit“ verschwindet.
+
 ## 1.3.1
 - CCU-Sicherung: Zielordner frei wählbar – in den Optionen (`Ordner für CCU-Sicherungen`) oder je Aufruf
   über `folder` in `hmrest.create_ccu_backup`, z. B. `backup/CCU`. Angabe relativ zu `/config`

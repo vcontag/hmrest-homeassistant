@@ -71,7 +71,7 @@ def build_devices():
             "channels": [
                 ch(etrv, 0, "MAINTENANCE", maint()),
                 ch(etrv, 1, "HEATING_CLIMATECONTROL_TRANSCEIVER", {
-                    "ACTUAL_TEMPERATURE": p("FLOAT", 5, 21.3, unit="°C", min=-3276.8, max=3276.7),
+                    "ACTUAL_TEMPERATURE": p("FLOAT", 5, 21.3, unit="&#176;C", min=-3276.8, max=3276.7),
                     "SET_POINT_TEMPERATURE": p("FLOAT", 7, 21.0, unit="°C", min=4.5, max=30.5),
                     "SET_POINT_MODE": p("INTEGER", 5, 0, min=0, max=3),
                     "CONTROL_MODE": p("INTEGER", 2, min=0, max=3),
