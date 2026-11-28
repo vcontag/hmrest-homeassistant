@@ -88,7 +88,7 @@ async def test_entities_and_events(hass: HomeAssistant, fake: FakeHmRest) -> Non
     assert not any("bidcos_rf" in i or "hm_rcv" in i for i in ids)
 
     devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
-    assert len(devices) == 7  # 6 Geräte + „CCU Systemvariablen"
+    assert len(devices) == 8  # 6 Geräte + „CCU Systemvariablen“ + „CCU“ (Sicherung)
     roll = next(d for d in devices if d.name == "Rollladen Wohnzimmer")
     assert roll.model == "HmIP-BROLL" and roll.manufacturer == "eQ-3"
 
@@ -387,3 +387,88 @@ async def test_bad_value_does_not_break_stream(hass: HomeAssistant, fake: FakeHm
     fake.push("00444444444444:6", "POWER", 12.5)
     await _wait(hass, lambda: len(calls) >= 2, "Events nach fehlerhaftem Wert")
     assert hub.connected
+
+
+@pytest.fixture
+def clean_backups(hass: HomeAssistant):
+    import shutil
+    folder = hass.config.path("ccu_backups")
+    shutil.rmtree(folder, ignore_errors=True)
+    yield
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+async def test_ccu_backup(hass: HomeAssistant, fake: FakeHmRest, clean_backups) -> None:
+    entry = await _setup(hass, fake)
+    events = []
+    hass.bus.async_listen("hmrest_ccu_backup", lambda e: events.append(e.data))
+
+    btn = hass.states.get("button.homematic_ccu_sicherung_erstellen")
+    sen = hass.states.get("sensor.homematic_letzte_ccu_sicherung")
+    assert btn is not None and sen is not None
+    assert sen.state == "unknown"
+    d = dr.async_get(hass).async_get_device(identifiers={("hmrest", f"{entry.entry_id}_ccu")})
+    assert d is not None and d.name == "CCU" and d.sw_version == "HM-REST 1.8.0"
+
+    # Aktion mit Antwort
+    res = await hass.services.async_call("hmrest", "create_ccu_backup", {}, blocking=True, return_response=True)
+    info = next(iter(res.values()))
+    folder = hass.config.path("ccu_backups", "127_0_0_1")
+    assert info["path"].startswith(folder) and info["file"] == "ccu-3.83.6-2026-11-28-2201.sbk"
+    with open(info["path"], "rb") as fh:
+        data = fh.read()
+    assert data.startswith(b"SBKSBK") and len(data) == info["size"] == 300001
+    await hass.async_block_till_done()
+    sen = hass.states.get("sensor.homematic_letzte_ccu_sicherung")
+    assert sen.state not in ("unknown", "unavailable")
+    assert sen.attributes["datei"] == info["file"] and sen.attributes["anzahl"] == 1
+    assert events[-1]["success"] is True
+
+    # Button startet im Hintergrund; Rotation über keep
+    await hass.services.async_call("button", "press", {"entity_id": "button.homematic_ccu_sicherung_erstellen"},
+                                   blocking=True)
+    await _wait(hass, lambda: fake.backup_calls == 2 and not entry.runtime_data.backup.running, "Button-Sicherung")
+    res = await hass.services.async_call("hmrest", "create_ccu_backup", {"keep": 2}, blocking=True,
+                                         return_response=True)
+    import os
+    files = sorted(f for f in os.listdir(folder) if f.endswith(".sbk"))
+    assert files == ["ccu-3.83.6-2026-11-28-2202.sbk", "ccu-3.83.6-2026-11-28-2203.sbk"]
+    assert next(iter(res.values()))["removed"] == ["ccu-3.83.6-2026-11-28-2201.sbk"]
+    assert not [f for f in os.listdir(folder) if f.endswith(".part")]
+
+    # Fehler der CCU -> Aktion schlägt fehl, Event und Sensor-Attribut
+    fake.backup_fail = True
+    from homeassistant.exceptions import HomeAssistantError
+    with pytest.raises(HomeAssistantError, match="kein Platz"):
+        await hass.services.async_call("hmrest", "create_ccu_backup", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert events[-1]["success"] is False
+    sen = hass.states.get("sensor.homematic_letzte_ccu_sicherung")
+    assert "kein Platz" in sen.attributes["fehler"]
+    assert sen.attributes["datei"] == "ccu-3.83.6-2026-11-28-2203.sbk"
+
+    # Nach Neustart der Integration: letzte Sicherung aus dem Ordner
+    fake.backup_fail = False
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    sen = hass.states.get("sensor.homematic_letzte_ccu_sicherung")
+    assert sen.attributes["datei"] == "ccu-3.83.6-2026-11-28-2203.sbk" and sen.attributes["anzahl"] == 2
+
+
+async def test_ccu_backup_unsupported(hass: HomeAssistant, fake: FakeHmRest) -> None:
+    fake.backup_supported = False
+    await _setup(hass, fake)
+    assert hass.states.get("button.homematic_ccu_sicherung_erstellen") is None
+    assert hass.states.get("sensor.homematic_letzte_ccu_sicherung") is None
+    from homeassistant.exceptions import ServiceValidationError
+    with pytest.raises(ServiceValidationError, match="1.8.0"):
+        await hass.services.async_call("hmrest", "create_ccu_backup", {}, blocking=True)
+
+
+async def test_long_text_sysvar(hass: HomeAssistant, fake: FakeHmRest) -> None:
+    long = "Zeile 1\n" + "x" * 300
+    fake.sysvar_list[-1]["value"] = long
+    await _setup(hass, fake)
+    s = hass.states.get("text.homematic_sysvar_letzte_meldung")
+    assert len(s.state) == 255
+    assert s.attributes["volltext"] == long and s.attributes["gekuerzt"] is True

@@ -24,7 +24,7 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Aktionen (Wochenprogramm) einmalig registrieren."""
+    """Aktionen (Wochenprogramm, CCU-Sicherung) einmalig registrieren."""
     await async_setup_services(hass)
     return True
 
@@ -72,6 +72,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: HmRestConfigEntry) -> b
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: HmRestConfigEntry, device_entry) -> bool:
     """Gerät manuell entfernen erlauben, wenn es in der CCU nicht mehr existiert."""
     hub = entry.runtime_data
-    return not any(
-        ident[1] in hub.devices or ident[1] == f"{entry.entry_id}_sysvars" for ident in device_entry.identifiers
-    )
+    own = {f"{entry.entry_id}_sysvars", f"{entry.entry_id}_ccu"}
+    return not any(ident[1] in hub.devices or ident[1] in own for ident in device_entry.identifiers)

@@ -7,7 +7,7 @@ mit ihren Werten per REST geladen, danach kommen Änderungen sofort über den Ev
 ## Installation
 
 Voraussetzung: das CCU-Add-on [HM-REST](https://github.com/vcontag/hmrest) läuft auf der CCU
-(für Wochenprogramme ≥ 1.6.0).
+(für Wochenprogramme ≥ 1.6.0, für CCU-Sicherungen ≥ 1.8.0).
 
 ### Über HACS (empfohlen)
 1. HACS öffnen → Menü ⋮ oben rechts → **Benutzerdefinierte Repositories**.
@@ -57,10 +57,14 @@ abgefragt (Standard alle 30 s, einstellbar). Werte, die aus Home Assistant geset
 sind sofort aktuell. Neue Variablen erscheinen beim nächsten Abruf automatisch, gelöschte
 werden „nicht verfügbar".
 
+Home Assistant begrenzt Zustände auf 255 Zeichen. Längere Texte stehen vollständig im Attribut
+`volltext`, zusätzlich ist `gekuerzt: true` gesetzt.
+
 ## Optionen
 - Virtuelle Fernbedienungen der CCU (HM-RCV-50) anlegen – standardmäßig aus.
 - Intervall für die Suche nach neu angelernten Geräten (Standard 10 min).
 - Systemvariablen anlegen (Standard an) und Abfrageintervall (Standard 30 s).
+- Anzahl der CCU-Sicherungen, die aufbewahrt werden (Standard 7).
 
 Nach einem Verbindungsabbruch verbindet sich die Integration selbst neu und liest alle
 Werte einmal komplett nach.
@@ -86,6 +90,51 @@ Nur das Profil umschalten (z. B. Urlaub/Homeoffice): `profile: 2` + `activate: t
 (Entwicklerwerkzeuge → Aktionen, oder in Skripten mit `response_variable`).
 
 Batteriebetriebene Thermostate übernehmen die Änderung beim nächsten Funkkontakt (einige Minuten).
+
+## CCU-Sicherung (ab 1.3.0, benötigt HM-REST ≥ 1.8.0 auf RaspberryMatic/OpenCCU)
+Die Integration holt eine Systemsicherung (`.sbk`) von der CCU und legt sie unter
+`/config/ccu_backups/<ccu>/` ab. Damit ist sie automatisch Teil der Home-Assistant-Sicherung.
+Wiederherstellen wie gewohnt in der CCU-WebUI: *Einstellungen → Systemsteuerung → Sicherheit → Backup einspielen*.
+
+Im Gerät **„CCU“**:
+- **Button** `button.homematic_ccu_sicherung_erstellen` – startet eine Sicherung im Hintergrund.
+- **Sensor** `sensor.homematic_letzte_ccu_sicherung` – Zeitpunkt der letzten erfolgreichen Sicherung,
+  Attribute `datei`, `groesse_mb`, `anzahl`, `laeuft`, `letzter_versuch`, `fehler`.
+
+**Aktion `hmrest.create_ccu_backup`** (wartet bis zum Ende, liefert Datei, Pfad und Größe als Antwort):
+
+```yaml
+action: hmrest.create_ccu_backup
+data:
+  keep: 7          # optional, sonst Wert aus den Optionen
+```
+
+Nach jeder Sicherung feuert das Event `hmrest_ccu_backup` (`success`, `file`, `path`, `size` bzw. `error`).
+Schlägt eine Sicherung über den Button fehl, erscheint zusätzlich eine Benachrichtigung in HA.
+Beispiel – nachts sichern und bei Fehler per Telegram melden:
+
+```yaml
+automation:
+  - alias: CCU nachts sichern
+    triggers:
+      - trigger: time
+        at: "03:15:00"
+    actions:
+      - action: hmrest.create_ccu_backup
+        continue_on_error: true
+  - alias: CCU-Sicherung fehlgeschlagen
+    triggers:
+      - trigger: event
+        event_type: hmrest_ccu_backup
+        event_data:
+          success: false
+    actions:
+      - action: script.telegram_senden
+        data:
+          nachricht: "CCU-Sicherung fehlgeschlagen: {{ trigger.event.data.error }}"
+```
+
+Eine Sicherung dauert je nach CCU 1–5 Minuten und ist meist 5–50 MB groß.
 
 ## Änderungen
 Siehe [CHANGELOG.md](CHANGELOG.md). Fertige Pakete gibt es unter *Releases*.

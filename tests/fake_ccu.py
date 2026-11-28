@@ -179,6 +179,10 @@ class FakeHmRest:
         self.app.router.add_put("/api/sysvars/{ref}", self.set_sysvar)
         self.app.router.add_get("/api/devices/{addr}/weekprogram", self.get_wp)
         self.app.router.add_put("/api/devices/{addr}/weekprogram", self.put_wp)
+        self.app.router.add_post("/api/backup", self.backup)
+        self.backup_supported = True
+        self.backup_fail = False
+        self.backup_calls = 0
         self.wp_writes: list[tuple[str, dict]] = []
         self.runner: web.AppRunner | None = None
         self.port = 0
@@ -202,7 +206,20 @@ class FakeHmRest:
 
     async def info(self, req):
         self._auth(req)
-        return web.json_response({"name": "HM-REST", "version": "1.3.0", "interfaces": []})
+        return web.json_response(
+            {"name": "HM-REST", "version": "1.8.0", "interfaces": [], "backup": self.backup_supported}
+        )
+
+    async def backup(self, req):
+        self._auth(req)
+        self.backup_calls += 1
+        if self.backup_fail:
+            return web.json_response({"error": "createBackup.sh: exit status 2 – kein Platz"}, status=502)
+        body = b"SBK" * 100000 + str(self.backup_calls).encode()
+        name = f"ccu-3.83.6-2026-11-28-22{self.backup_calls:02d}.sbk"
+        return web.Response(body=body, content_type="application/octet-stream",
+                            headers={"X-Backup-Filename": name,
+                                     "Content-Disposition": f'attachment; filename="{name}"'})
 
     def _strip(self, d, full):
         d = copy.deepcopy(d)

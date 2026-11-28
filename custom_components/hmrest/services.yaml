@@ -56,3 +56,17 @@ get_week_program:
           integration: hmrest
           domain: climate
           multiple: true
+
+create_ccu_backup:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: hmrest
+    keep:
+      example: 7
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box

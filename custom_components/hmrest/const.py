@@ -9,10 +9,17 @@ CONF_VIRTUAL_REMOTES = "include_virtual_remotes"
 CONF_SCAN_MINUTES = "device_scan_minutes"
 CONF_SYSVARS = "include_sysvars"
 CONF_SYSVAR_SECONDS = "sysvar_poll_seconds"
+CONF_BACKUP_KEEP = "ccu_backup_keep"
 
 DEFAULT_PORT = 8099
 DEFAULT_SCAN_MINUTES = 10
 DEFAULT_SYSVAR_SECONDS = 30
+DEFAULT_BACKUP_KEEP = 7
+
+# CCU-Sicherungen unter /config/<BACKUP_DIR>/<ccu>/ (damit Teil der HA-Sicherung)
+BACKUP_DIR = "ccu_backups"
+BACKUP_EVENT = "hmrest_ccu_backup"
+BACKUP_TIMEOUT = 20 * 60
 
 PLATFORMS = [
     "binary_sensor",

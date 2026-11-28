@@ -5,6 +5,7 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import (
     DEGREE,
+    EntityCategory,
     LIGHT_LUX,
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
@@ -22,6 +23,8 @@ from homeassistant.const import (
     UnitOfVolume,
 )
 
+from .ccu_backup import ccu_device_info
+from .const import ENTITY_PREFIX
 from .entity import HmParamEntity, async_setup_platform, scale
 
 UNITS = {
@@ -97,6 +100,48 @@ UNIT_BY_PARAM = {
 
 async def async_setup_entry(hass, entry, async_add_entities):
     async_setup_platform(hass, entry, async_add_entities, "sensor", lambda hub, spec: HmSensor(hub, spec))
+    hub = entry.runtime_data
+    if hub.backup_supported:
+        async_add_entities([HmCcuBackupSensor(hub)])
+
+
+class HmCcuBackupSensor(SensorEntity):
+    """Zeitpunkt der letzten erfolgreichen CCU-Sicherung, Details als Attribute."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Letzte CCU-Sicherung"
+    _attr_icon = "mdi:backup-restore"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_should_poll = False
+
+    def __init__(self, hub) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{hub.entry.entry_id}:ccu_backup_last"
+        self.entity_id = f"sensor.{ENTITY_PREFIX}_letzte_ccu_sicherung"
+        self._attr_device_info = ccu_device_info(hub)
+
+    async def async_added_to_hass(self) -> None:
+        self.async_on_remove(self.hub.backup.subscribe(self.async_write_ha_state))
+
+    @property
+    def native_value(self):
+        return self.hub.backup.last_success
+
+    @property
+    def extra_state_attributes(self):
+        b = self.hub.backup
+        attrs = {
+            "laeuft": b.running,
+            "datei": b.last_file,
+            "groesse_mb": round(b.last_size / 1024 / 1024, 2) if b.last_size else None,
+            "ordner": str(b.folder),
+            "anzahl": b.count,
+            "aufbewahren": b.keep,
+            "letzter_versuch": b.last_attempt.isoformat() if b.last_attempt else None,
+            "fehler": b.last_error,
+        }
+        return attrs
 
 
 class HmSensor(HmParamEntity, SensorEntity):

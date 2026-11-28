@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 import json
 import logging
@@ -15,7 +15,9 @@ import aiohttp
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .ccu_backup import CcuBackupManager
 from .const import (
+    BACKUP_TIMEOUT,
     CONF_SCAN_MINUTES,
     CONF_SYSVAR_SECONDS,
     CONF_SYSVARS,
@@ -101,6 +103,45 @@ class HmRestApi:
 
     async def set_week_program(self, address: str, body: dict) -> dict:
         return await self._request("PUT", f"/api/devices/{quote(address)}/weekprogram", json_body=body, timeout=60)
+
+    async def download_backup(self, write: Callable[[bytes], Awaitable[None]]) -> tuple[str, int]:
+        """CCU-Sicherung erzeugen lassen (POST /api/backup) und stückweise an write() geben.
+
+        Liefert (Dateiname, Größe). Die CCU braucht je nach Umfang 1–5 Minuten.
+        """
+        path = "/api/backup"
+        try:
+            async with self._session.post(
+                self.base + path,
+                headers={**self._headers, "Accept": "application/octet-stream"},
+                timeout=aiohttp.ClientTimeout(total=BACKUP_TIMEOUT, sock_read=BACKUP_TIMEOUT),
+            ) as resp:
+                if resp.status == 401:
+                    raise HmRestAuthError(f"Zugriff verweigert ({resp.status})")
+                if resp.status == 404:
+                    raise HmRestError("Das HM-REST-Add-on kann noch keine Sicherung – bitte auf Version 1.8.0 aktualisieren")
+                if resp.status >= 400:
+                    text = await resp.text()
+                    try:
+                        msg = json.loads(text).get("error", text)
+                    except (ValueError, AttributeError):
+                        msg = text
+                    raise HmRestError(f"HTTP {resp.status}: {msg}")
+                name = resp.headers.get("X-Backup-Filename") or ""
+                if not name:
+                    cd = resp.headers.get("Content-Disposition", "")
+                    if "filename=" in cd:
+                        name = cd.split("filename=", 1)[1].strip().strip('"')
+                expected = resp.content_length
+                size = 0
+                async for chunk in resp.content.iter_chunked(256 * 1024):
+                    await write(chunk)
+                    size += len(chunk)
+                if size == 0 or (expected is not None and size != expected):
+                    raise HmRestError(f"Sicherung unvollständig übertragen ({size} von {expected or '?'} Bytes)")
+                return name, size
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise HmRestError(f"POST {path}: {err or type(err).__name__}") from err
 
     def events_url(self) -> str:
         return self.base + "/api/events"
@@ -315,6 +356,9 @@ class HmRestHub:
         self._needs_resync = False
         self.event_count = 0
         self._bad_values: set[tuple[str, str]] = set()
+        self.addon_version: str | None = None
+        self.backup_supported = False
+        self.backup = CcuBackupManager(hass, self)
 
     @property
     def include_virtual_remotes(self) -> bool:
@@ -339,6 +383,18 @@ class HmRestHub:
 
     async def async_load(self) -> None:
         """Erstes Laden aller Geräte inklusive Werten."""
+        try:
+            info = await self.api.info()
+        except HmRestAuthError:
+            raise
+        except HmRestError as err:
+            _LOGGER.debug("HM-REST /api/info nicht lesbar: %s", err)
+            info = {}
+        self.addon_version = str(info.get("version") or "") or None
+        # Ab HM-REST 1.8.0 meldet /api/info, ob die CCU-Firmware Sicherungen kann.
+        self.backup_supported = bool(info.get("backup"))
+        if self.backup_supported:
+            await self.backup.async_load()
         raw = await self.api.devices(values=True)
         for d in raw:
             if not self._wanted(d):

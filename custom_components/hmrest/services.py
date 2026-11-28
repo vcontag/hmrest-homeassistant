@@ -1,4 +1,4 @@
-"""Aktionen der HM-REST-Integration: Wochenprogramme von Heizungsthermostaten."""
+"""Aktionen der HM-REST-Integration: Wochenprogramme von Heizungsthermostaten, CCU-Sicherung."""
 
 from __future__ import annotations
 
@@ -18,6 +18,10 @@ from .hub import HmRestError, HmRestHub
 
 SERVICE_SET_WEEK_PROGRAM = "set_week_program"
 SERVICE_GET_WEEK_PROGRAM = "get_week_program"
+SERVICE_CREATE_CCU_BACKUP = "create_ccu_backup"
+
+ATTR_KEEP = "keep"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 
 ATTR_DAYS = "days"
 ATTR_SCHEDULE = "schedule"
@@ -81,6 +85,13 @@ SET_SCHEMA = vol.All(
 )
 
 GET_SCHEMA = vol.All(vol.Schema(_TARGET), cv.has_at_least_one_key(ATTR_DEVICE_ID, ATTR_ENTITY_ID))
+
+BACKUP_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+        vol.Optional(ATTR_KEEP): vol.All(vol.Coerce(int), vol.Range(min=1, max=100)),
+    }
+)
 
 
 def _targets(hass: HomeAssistant, call: ServiceCall) -> list[tuple[HmRestHub, str, str]]:
@@ -167,7 +178,37 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             }
         return out
 
+    async def create_ccu_backup(call: ServiceCall) -> ServiceResponse:
+        hubs: list[HmRestHub] = [
+            e.runtime_data for e in hass.config_entries.async_entries(DOMAIN)
+            if e.state is ConfigEntryState.LOADED and getattr(e, "runtime_data", None) is not None
+        ]
+        if eid := call.data.get(ATTR_CONFIG_ENTRY_ID):
+            hubs = [h for h in hubs if h.entry.entry_id == eid]
+            if not hubs:
+                raise ServiceValidationError(f"Keine geladene HM-REST-CCU mit der ID {eid}")
+        if not hubs:
+            raise ServiceValidationError("Keine HM-REST-CCU verbunden")
+        out: dict[str, Any] = {}
+        for hub in hubs:
+            name = hub.entry.title or hub.entry.data.get("host", "CCU")
+            if not hub.backup_supported:
+                raise ServiceValidationError(
+                    f"{name}: Sicherung nicht möglich – HM-REST ≥ 1.8.0 auf RaspberryMatic/OpenCCU nötig "
+                    "(nach dem Add-on-Update die Integration neu laden)"
+                )
+            try:
+                # Fehler meldet die Aktion selbst, keine zusätzliche Benachrichtigung
+                out[name] = await hub.backup.async_create(call.data.get(ATTR_KEEP), notify_on_error=False)
+            except HmRestError as err:
+                raise HomeAssistantError(f"{name}: CCU-Sicherung fehlgeschlagen: {err}") from err
+        return out if call.return_response else None
+
     hass.services.async_register(DOMAIN, SERVICE_SET_WEEK_PROGRAM, set_week_program, schema=SET_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_CREATE_CCU_BACKUP, create_ccu_backup, schema=BACKUP_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_GET_WEEK_PROGRAM, get_week_program, schema=GET_SCHEMA, supports_response=SupportsResponse.ONLY
     )
