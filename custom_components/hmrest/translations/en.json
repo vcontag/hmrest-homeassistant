@@ -37,9 +37,13 @@
           "device_scan_minutes": "Scan for new devices every x minutes",
           "include_sysvars": "Create system variables",
           "sysvar_poll_seconds": "Poll system variables every x seconds",
-          "ccu_backup_keep": "Number of CCU backups to keep"
+          "ccu_backup_keep": "Number of CCU backups to keep",
+          "ccu_backup_folder": "Folder for CCU backups (relative to /config, empty = ccu_backups/<ccu>)"
         }
       }
+    },
+    "error": {
+      "invalid_folder": "The folder must be a subfolder of /config, e.g. backup/CCU"
     }
   },
   "services": {
@@ -98,6 +102,10 @@
         "keep": {
           "name": "Keep",
           "description": "Number of backups to keep, older ones are deleted. Empty: value from the options (default 7)."
+        },
+        "folder": {
+          "name": "Folder",
+          "description": "Target folder relative to /config, e.g. backup/CCU. Empty: folder from the options or ccu_backups/<ccu>."
         }
       }
     }

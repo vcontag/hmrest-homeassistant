@@ -10,6 +10,7 @@ CONF_SCAN_MINUTES = "device_scan_minutes"
 CONF_SYSVARS = "include_sysvars"
 CONF_SYSVAR_SECONDS = "sysvar_poll_seconds"
 CONF_BACKUP_KEEP = "ccu_backup_keep"
+CONF_BACKUP_FOLDER = "ccu_backup_folder"
 
 DEFAULT_PORT = 8099
 DEFAULT_SCAN_MINUTES = 10

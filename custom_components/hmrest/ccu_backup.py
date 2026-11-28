@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util, slugify
 
-from .const import BACKUP_DIR, BACKUP_EVENT, CONF_BACKUP_KEEP, DEFAULT_BACKUP_KEEP, DOMAIN
+from .const import BACKUP_DIR, BACKUP_EVENT, CONF_BACKUP_FOLDER, CONF_BACKUP_KEEP, DEFAULT_BACKUP_KEEP, DOMAIN
 
 if TYPE_CHECKING:
     from .hub import HmRestHub
@@ -28,6 +28,22 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def resolve_folder(hass: HomeAssistant, folder: str) -> Path:
+    """Ordnerangabe relativ zu /config (auch "/config/…" erlaubt) – muss innerhalb von /config liegen."""
+    config = Path(hass.config.path()).resolve()
+    f = str(folder).strip().replace("\\", "/")
+    if f == "/config" or f.startswith("/config/"):
+        f = f[len("/config"):].lstrip("/")
+    elif f.startswith("/"):
+        raise ValueError(f"Ordner {folder} liegt außerhalb von /config")
+    p = (config / f).resolve()
+    if p != config and config not in p.parents:
+        raise ValueError(f"Ordner {folder} liegt außerhalb von /config")
+    if p == config:
+        raise ValueError("Bitte einen Unterordner von /config angeben, z. B. backup/CCU")
+    return p
 
 
 def ccu_device_info(hub: HmRestHub) -> DeviceInfo:
@@ -49,7 +65,8 @@ class CcuBackupManager:
         self.hass = hass
         self.hub = hub
         host = hub.entry.data.get("host", "ccu")
-        self.folder = Path(hass.config.path(BACKUP_DIR, slugify(str(host)) or "ccu"))
+        self.default_folder = Path(hass.config.path(BACKUP_DIR, slugify(str(host)) or "ccu"))
+        self.last_folder: Path | None = None
         self.running = False
         self.last_success: datetime | None = None
         self.last_file: str | None = None
@@ -59,6 +76,23 @@ class CcuBackupManager:
         self.count = 0
         self._lock = asyncio.Lock()
         self._listeners: set[Callable[[], None]] = set()
+
+    @property
+    def folder(self) -> Path:
+        """Zielordner: zuletzt benutzter, sonst aus den Optionen, sonst /config/ccu_backups/<ccu>."""
+        if self.last_folder is not None:
+            return self.last_folder
+        return self.configured_folder
+
+    @property
+    def configured_folder(self) -> Path:
+        opt = (self.hub.entry.options.get(CONF_BACKUP_FOLDER) or "").strip()
+        if opt:
+            try:
+                return resolve_folder(self.hass, opt)
+            except ValueError as err:
+                _LOGGER.warning("CCU-Sicherung: %s – nehme %s", err, self.default_folder)
+        return self.default_folder
 
     @property
     def keep(self) -> int:
@@ -78,10 +112,11 @@ class CcuBackupManager:
 
     # ---------- Bestand ----------
 
-    def _scan(self) -> tuple[list[Path], Path | None]:
-        if not self.folder.is_dir():
+    def _scan(self, folder: Path | None = None) -> tuple[list[Path], Path | None]:
+        folder = folder or self.folder
+        if not folder.is_dir():
             return [], None
-        files = sorted(self.folder.glob("*.sbk"), key=lambda p: p.stat().st_mtime)
+        files = sorted(folder.glob("*.sbk"), key=lambda p: p.stat().st_mtime)
         return files, (files[-1] if files else None)
 
     async def async_load(self) -> None:
@@ -93,8 +128,8 @@ class CcuBackupManager:
             self.last_success = dt_util.utc_from_timestamp(st.st_mtime)
             self.last_file, self.last_size = newest.name, st.st_size
 
-    def _rotate(self, keep: int) -> list[str]:
-        files, _ = self._scan()
+    def _rotate(self, folder: Path, keep: int) -> list[str]:
+        files, _ = self._scan(folder)
         removed = []
         for p in files[: max(0, len(files) - keep)]:
             try:
@@ -106,9 +141,22 @@ class CcuBackupManager:
 
     # ---------- Sicherung ----------
 
-    async def async_create(self, keep: int | None = None, notify_on_error: bool = True) -> dict[str, Any]:
-        """Sicherung von der CCU holen. Wirft HmRestError bei Fehlern."""
+    async def async_create(
+        self, keep: int | None = None, notify_on_error: bool = True, folder: str | None = None
+    ) -> dict[str, Any]:
+        """Sicherung von der CCU holen. Wirft HmRestError bei Fehlern.
+
+        folder: Zielordner relativ zu /config (z. B. "backup/CCU"); ohne Angabe der aus den Optionen.
+        """
         from .hub import HmRestError
+
+        if folder:
+            try:
+                dest = resolve_folder(self.hass, folder)
+            except ValueError as err:
+                raise HmRestError(str(err)) from err
+        else:
+            dest = self.configured_folder
 
         if self._lock.locked():
             raise HmRestError("Es läuft bereits eine CCU-Sicherung")
@@ -116,9 +164,9 @@ class CcuBackupManager:
             self.running = True
             self.last_attempt = dt_util.utcnow()
             self._notify()
-            part = self.folder / f".download-{os.getpid()}.part"
+            part = dest / f".download-{os.getpid()}.part"
             try:
-                await self.hass.async_add_executor_job(lambda: self.folder.mkdir(parents=True, exist_ok=True))
+                await self.hass.async_add_executor_job(lambda: dest.mkdir(parents=True, exist_ok=True))
                 fh = await self.hass.async_add_executor_job(part.open, "wb")
                 try:
 
@@ -133,10 +181,10 @@ class CcuBackupManager:
                 )
                 if not name.endswith(".sbk"):
                     name += ".sbk"
-                target = self.folder / name
+                target = dest / name
                 await self.hass.async_add_executor_job(part.replace, target)
-                removed = await self.hass.async_add_executor_job(self._rotate, keep or self.keep)
-                files, _ = await self.hass.async_add_executor_job(self._scan)
+                removed = await self.hass.async_add_executor_job(self._rotate, dest, keep or self.keep)
+                files, _ = await self.hass.async_add_executor_job(self._scan, dest)
             except HmRestError as err:
                 await self.hass.async_add_executor_job(lambda: part.unlink(missing_ok=True))
                 self._failed(str(err), notify_on_error)
@@ -150,6 +198,7 @@ class CcuBackupManager:
                 self.running = False
 
             self.last_success = dt_util.utcnow()
+            self.last_folder = dest
             self.last_file, self.last_size, self.last_error = name, size, None
             self.count = len(files)
             result = {

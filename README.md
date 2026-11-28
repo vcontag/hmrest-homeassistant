@@ -64,7 +64,7 @@ Home Assistant begrenzt Zustände auf 255 Zeichen. Längere Texte stehen vollst�
 - Virtuelle Fernbedienungen der CCU (HM-RCV-50) anlegen – standardmäßig aus.
 - Intervall für die Suche nach neu angelernten Geräten (Standard 10 min).
 - Systemvariablen anlegen (Standard an) und Abfrageintervall (Standard 30 s).
-- Anzahl der CCU-Sicherungen, die aufbewahrt werden (Standard 7).
+- Anzahl der CCU-Sicherungen, die aufbewahrt werden (Standard 7), und ihr Ordner (Standard `ccu_backups/<ccu>`).
 
 Nach einem Verbindungsabbruch verbindet sich die Integration selbst neu und liest alle
 Werte einmal komplett nach.
@@ -94,6 +94,8 @@ Batteriebetriebene Thermostate übernehmen die Änderung beim nächsten Funkkont
 ## CCU-Sicherung (ab 1.3.0, benötigt HM-REST ≥ 1.8.0 auf RaspberryMatic/OpenCCU)
 Die Integration holt eine Systemsicherung (`.sbk`) von der CCU und legt sie unter
 `/config/ccu_backups/<ccu>/` ab. Damit ist sie automatisch Teil der Home-Assistant-Sicherung.
+Einen anderen Ordner innerhalb von `/config` (z. B. `backup/CCU`) stellst du in den Optionen ein
+oder gibst ihn beim Aufruf mit `folder` an (ab 1.3.1).
 Wiederherstellen wie gewohnt in der CCU-WebUI: *Einstellungen → Systemsteuerung → Sicherheit → Backup einspielen*.
 
 Im Gerät **„CCU“**:
@@ -107,6 +109,7 @@ Im Gerät **„CCU“**:
 action: hmrest.create_ccu_backup
 data:
   keep: 7          # optional, sonst Wert aus den Optionen
+  folder: backup/CCU   # optional, relativ zu /config
 ```
 
 Nach jeder Sicherung feuert das Event `hmrest_ccu_backup` (`success`, `file`, `path`, `size` bzw. `error`).
