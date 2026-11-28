@@ -506,3 +506,13 @@ async def test_ccu_backup_folder(hass: HomeAssistant, fake: FakeHmRest, clean_ba
         assert [f for f in os.listdir(hass.config.path("backup", "CCU2")) if f.endswith(".sbk")]
     finally:
         shutil.rmtree(hass.config.path("backup"), ignore_errors=True)
+
+
+def test_clean_unit() -> None:
+    from custom_components.hmrest.hub import HmParam, HmSysVar, clean_unit
+    assert clean_unit("&#176;C") == "°C"
+    assert clean_unit("&deg;C") == "°C"
+    assert clean_unit("°C") == "°C"
+    assert clean_unit("") is None and clean_unit(None) is None
+    assert HmParam.from_meta("TEMPERATURE", {"type": "FLOAT", "unit": "&#176;C"}).unit == "°C"
+    assert HmSysVar.from_json({"id": "1", "name": "x", "type": "float", "unit": "&#176;C"}).unit == "°C"

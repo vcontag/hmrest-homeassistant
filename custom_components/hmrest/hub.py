@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+import html
 from dataclasses import dataclass, field
 import json
 import logging
@@ -28,6 +29,14 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def clean_unit(unit: Any) -> str | None:
+    """Einheit aus der CCU bereinigen: manche Geräte liefern HTML-Entities (z.B. '&#176;C' statt '°C')."""
+    if unit is None:
+        return None
+    u = html.unescape(str(unit)).strip()
+    return u or None
 
 
 class HmRestError(Exception):
@@ -177,7 +186,7 @@ class HmParam:
         return cls(
             name=name,
             type=str(m.get("type") or m.get("TYPE") or ""),
-            unit=(m.get("unit") if "unit" in m else m.get("UNIT")) or None,
+            unit=clean_unit(m.get("unit") if "unit" in m else m.get("UNIT")),
             min=m.get("min", m.get("MIN")),
             max=m.get("max", m.get("MAX")),
             value_list=m.get("valueList", m.get("VALUE_LIST")),
@@ -283,7 +292,7 @@ class HmSysVar:
             type=str(d.get("type") or "string"),
             value=d.get("value"),
             value_list=d.get("valueList") or None,
-            unit=d.get("unit") or None,
+            unit=clean_unit(d.get("unit")),
             min=d.get("min"),
             max=d.get("max"),
             name0=d.get("name0") or None,
