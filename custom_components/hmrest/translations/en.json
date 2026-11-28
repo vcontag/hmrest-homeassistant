@@ -38,7 +38,7 @@
           "include_sysvars": "Create system variables",
           "sysvar_poll_seconds": "Poll system variables every x seconds",
           "ccu_backup_keep": "Number of CCU backups to keep",
-          "ccu_backup_folder": "Folder for CCU backups (relative to /config, empty = ccu_backups/<ccu>)"
+          "ccu_backup_folder": "Folder for CCU backups (relative to /config, empty = ccu_backups/CCU-address)"
         }
       }
     },
@@ -105,7 +105,7 @@
         },
         "folder": {
           "name": "Folder",
-          "description": "Target folder relative to /config, e.g. backup/CCU. Empty: folder from the options or ccu_backups/<ccu>."
+          "description": "Target folder relative to /config, e.g. backup/CCU. Empty: folder from the options or ccu_backups/CCU-address."
         }
       }
     }

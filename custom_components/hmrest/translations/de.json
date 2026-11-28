@@ -38,7 +38,7 @@
           "include_sysvars": "Systemvariablen anlegen",
           "sysvar_poll_seconds": "Systemvariablen alle x Sekunden abfragen",
           "ccu_backup_keep": "Anzahl CCU-Sicherungen, die aufbewahrt werden",
-          "ccu_backup_folder": "Ordner für CCU-Sicherungen (relativ zu /config, leer = ccu_backups/<ccu>)"
+          "ccu_backup_folder": "Ordner für CCU-Sicherungen (relativ zu /config, leer = ccu_backups/CCU-Adresse)"
         }
       }
     },
@@ -105,7 +105,7 @@
         },
         "folder": {
           "name": "Ordner",
-          "description": "Zielordner relativ zu /config, z. B. backup/CCU. Ohne Angabe: Ordner aus den Optionen bzw. ccu_backups/<ccu>."
+          "description": "Zielordner relativ zu /config, z. B. backup/CCU. Ohne Angabe: Ordner aus den Optionen bzw. ccu_backups/CCU-Adresse."
         }
       }
     }
