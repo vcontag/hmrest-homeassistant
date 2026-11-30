@@ -22,6 +22,10 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_setup_platform(hass, entry, async_add_entities, "climate", lambda hub, spec: HmClimate(hub, spec))
 
 
+# Ab HA 2026.11 heißen die Temperatur-Eigenschaften native_* (alte Namen laufen bis 2027.11 aus).
+_NATIVE = hasattr(ClimateEntity, "native_target_temperature")
+
+
 def _f(v):
     try:
         return float(v)
@@ -30,7 +34,10 @@ def _f(v):
 
 
 class HmClimate(HmEntity, ClimateEntity):
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.AUTO, HVACMode.HEAT, HVACMode.OFF]
     _attr_target_temperature_step = 0.5
     _enable_turn_on_off_backwards_compatibility = False
@@ -61,16 +68,34 @@ class HmClimate(HmEntity, ClimateEntity):
                 return p.value
         return None
 
-    @property
-    def current_temperature(self) -> float | None:
+    def _current(self) -> float | None:
         return _f(self._v("ACTUAL_TEMPERATURE"))
+
+    if _NATIVE:
+
+        @property
+        def native_current_temperature(self) -> float | None:
+            return self._current()
+
+        @property
+        def native_target_temperature(self) -> float | None:
+            return self._target()
+
+    else:
+
+        @property
+        def current_temperature(self) -> float | None:
+            return self._current()
+
+        @property
+        def target_temperature(self) -> float | None:
+            return self._target()
 
     @property
     def current_humidity(self) -> float | None:
         return _f(self._v("HUMIDITY", "ACTUAL_HUMIDITY"))
 
-    @property
-    def target_temperature(self) -> float | None:
+    def _target(self) -> float | None:
         t = _f(self._v(self._sp))
         if t is not None and t > self._attr_min_temp + 0.01:
             self._last_target = t
@@ -85,7 +110,7 @@ class HmClimate(HmEntity, ClimateEntity):
 
     @property
     def hvac_mode(self) -> HVACMode | None:
-        t = self.target_temperature
+        t = self._target()
         if t is not None and t <= max(OFF_TEMP, self._attr_min_temp) + 0.01:
             return HVACMode.OFF
         mode = self._mode_index()

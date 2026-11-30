@@ -3,6 +3,11 @@
 Neue Einträge oben. Die Überschrift `## <Version>` muss zu `version` in
 `custom_components/hmrest/manifest.json` passen – der Abschnitt wird beim Release automatisch als Beschreibung übernommen.
 
+## 1.3.3
+- Thermostate nutzen ab Home Assistant 2026.11 die neuen Eigenschaften `native_current_temperature`,
+  `native_target_temperature` und `native_temperature_unit`. Die Warnung „provides the deprecated …“ im Log
+  verschwindet; ältere HA-Versionen nutzen weiter die bisherigen Namen.
+
 ## 1.3.2
 - Einheiten aus der CCU werden bereinigt: Manche Geräte liefern HTML-Entities wie `&#176;C` statt `°C`.
   Diese Temperatursensoren bekommen jetzt die richtige Einheit und Geräteklasse; die Warnung
